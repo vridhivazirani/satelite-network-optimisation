@@ -1,0 +1,22 @@
+{
+  "walker100_V": 100,
+  "walker100_E": 382,
+  "walker100_density": 0.07717171717171717,
+  "walker100_mst_km": 173234.89153083635,
+  "walker100_mst_edges": 99,
+  "walker100_stretch_mean": 2.8762220607804676,
+  "walker100_stretch_median": 2.052893466036788,
+  "walker100_stretch_max": 30.435614652032616,
+  "walker100_stretch_opt_pct": 2.101010101010101,
+  "walker100_pairs": 9900,
+  "k4_E": 158,
+  "k4_cuts": 0,
+  "k4_bridges": 0,
+  "iridium_V": 80,
+  "iridium_E": 416,
+  "iridium_comps": 1,
+  "iridium_mst_km": 175970.46370411303,
+  "iridium_cuts": 0,
+  "iridium_bridges": 0,
+  "iridium_alt_mean": 775.5168578060584
+}

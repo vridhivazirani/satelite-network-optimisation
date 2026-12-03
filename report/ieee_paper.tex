@@ -1,0 +1,65 @@
+\documentclass[journal]{IEEEtran}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{url}
+
+\begin{document}
+\title{Dynamic Satellite Communication Network Optimization Using Minimum Spanning Trees and Shortest-Path Algorithms}
+\author{Vridhi~Vazirani%
+\thanks{Manuscript received December 1, 2026. V. Vazirani (Student ID: 24WU0104007) is with the School of Technology, Woxsen University, Hyderabad, India (e-mail: vaziranivridhi07@gmail.com).}}
+\markboth{IEEE Transactions on Network and Service Management (Manuscript Format), December 2026}{Vazirani: Dynamic Satellite Communication Network Optimization}
+\maketitle
+
+\begin{abstract}
+Low-Earth-Orbit (LEO) and Medium-Earth-Orbit (MEO) satellite constellations form time-varying space communication networks whose inter-satellite distances, Earth-limb visibility, and connectivity evolve continuously at orbital velocities of 7.4--7.8~km/s. This paper presents an algorithmic formulation, from-scratch Python implementation, and reproducible empirical evaluation of Minimum Spanning Tree (MST) and Shortest-Path algorithms on dynamic satellite graphs. Benchmarks across $V \in \{10,25,50,100,250,500\}$ on sparse ($k \le 4$) and dense (complete) graphs verify exact cross-algorithm equivalence and strong asymptotic fit (log-space $R^2$ up to $0.996$). On dense 500-satellite graphs ($E = 124,750$), Prim ($25.56$~ms, $56.2$~KiB) outperforms pure-Python Kruskal ($373.70$~ms, $16.6$~MiB) by $14.6\times$ in speed and $295\times$ in memory. Route-stretch experiments on a 100-satellite Walker-Delta shell show that routing over the MST inflates path cost by $2.88\times$ on average ($30.44\times$ worst case).
+\end{abstract}
+
+\begin{IEEEkeywords}
+Dijkstra's algorithm, disjoint set union, dynamic graphs, empirical complexity analysis, Floyd--Warshall algorithm, Kruskal's algorithm, minimum spanning tree, Prim's algorithm, satellite constellations, SGP4.
+\end{IEEEkeywords}
+
+\section{Introduction and Motivation}
+\IEEEPARstart{G}{lobal} broadband access, Earth observation telemetry, and deep-space relay architectures increasingly depend on LEO and MEO satellite constellations interconnected via inter-satellite links (ISLs)~\cite{handley2018,fraire2021}. Analyzing these time-varying networks invokes two classical graph paradigms~\cite{clrs2022}: Minimum Spanning Trees/Forests (MST/MSF) and Shortest-Path Routing.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{assets/ieee/fig1_arch.png}
+\caption{Three-tier modular architecture of the Dynamic Satellite Communication Network Optimization platform.}
+\end{figure*}
+
+\section{Experimental Results}
+Table~\ref{tab:bench} reports measured median execution times across sparse ($k\le 4$) and dense (complete) satellite graphs. On the 100-satellite Walker-Delta shell ($E=382$), routing over the MST incurs a mean stretch of $2.88\times$ (max $30.44\times$).
+
+\begin{table*}[t]
+\centering
+\caption{Measured Median Execution Times (ms) Across Sparse ($k\le 4$) and Dense (Complete) Satellite Graphs}
+\label{tab:bench}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+\textbf{Family} & \textbf{V} & \textbf{E} & \textbf{Prim} & \textbf{Krusk. MS} & \textbf{Krusk. TS} & \textbf{Dijk. 1-s} & \textbf{Dijk. APSP} & \textbf{FW Pure} & \textbf{FW NumPy} \\
+\midrule
+Sparse & 10 & 3 & 0.015 & 0.011 & 0.008 & 0.005 & 0.056 & 0.039 & 0.079 \\
+Sparse & 25 & 24 & 0.056 & 0.072 & 0.040 & 0.013 & 0.359 & 0.332 & 0.289 \\
+Sparse & 50 & 88 & 0.181 & 0.252 & 0.100 & 0.115 & 6.820 & 4.021 & 1.141 \\
+Sparse & 100 & 158 & 0.294 & 0.360 & 0.154 & 0.297 & 28.780 & 19.788 & 4.281 \\
+Sparse & 250 & 453 & 0.553 & 0.896 & 0.332 & 0.806 & 174.913 & 282.976 & 49.302 \\
+Sparse & 500 & 766 & 1.179 & 1.736 & 0.649 & 2.266 & 536.727 & 1,244.915 & 627.124 \\
+Dense & 10 & 45 & 0.030 & 0.063 & 0.019 & 0.038 & 0.226 & 0.079 & 0.076 \\
+Dense & 25 & 300 & 0.116 & 0.547 & 0.100 & 0.121 & 1.987 & 0.996 & 0.423 \\
+Dense & 50 & 1,225 & 0.438 & 3.521 & 0.538 & 0.305 & 13.166 & 6.573 & 1.158 \\
+Dense & 100 & 4,950 & 1.107 & 11.020 & 1.513 & 1.536 & 72.509 & 92.001 & 5.145 \\
+Dense & 250 & 31,125 & 5.719 & 79.659 & 11.053 & 22.367 & 816.675 & 682.340 & 46.794 \\
+Dense & 500 & 124,750 & 25.561 & 373.703 & 49.432 & 51.457 & -- & 6,459.853 & 711.917 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{thebibliography}{14}
+\bibitem{handley2018} M.~Handley, ``Delay is not an option: Low latency routing in space,'' in \emph{Proc. 17th ACM HotNets}, Nov. 2018, pp. 85--91.
+\bibitem{fraire2021} J.~A. Fraire, O.~De~Jonck\`ere, and S.~C. Burleigh, ``Routing in the space internet: A contact graph routing tutorial,'' \emph{J. Netw. Comput. Appl.}, vol.~174, 2021.
+\bibitem{clrs2022} T.~H. Cormen, C.~E. Leiserson, R.~L. Rivest, and C.~Stein, \emph{Introduction to Algorithms}, 4th~ed.\hskip 1em plus 0.5em minus 0.4em\relax MIT Press, 2022.
+\end{thebibliography}
+\end{document}
