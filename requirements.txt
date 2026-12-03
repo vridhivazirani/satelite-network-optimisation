@@ -1,17 +1,4 @@
-# Core numerical stack
+# Lightweight runtime dependencies for Vercel Python serverless deployment
+flask>=3.0
 numpy>=1.24
-pandas>=2.0
-
-# Orbital propagation (SGP4 model for CelesTrak TLE data)
 sgp4>=2.22
-
-# Interactive interface and plotting
-streamlit>=1.32
-plotly>=5.18
-matplotlib>=3.7   # static benchmark figures (PNG) for the report
-
-# Validation / layout support ONLY (never used to compute MST or shortest paths)
-networkx>=3.0
-
-# Testing
-pytest>=7.4

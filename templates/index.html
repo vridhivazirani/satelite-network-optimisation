@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dynamic Satellite Communication Network Optimization</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Control Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-tag">DAA RESEARCH PLATFORM</div>
+        <h1>Satellite Network Optimization</h1>
+        <p class="brand-sub">From-scratch MST &amp; Shortest-Path Engine</p>
+      </div>
+
+      <section class="control-group">
+        <h2>Data Mode</h2>
+        <div class="segmented" id="mode-toggle">
+          <button type="button" class="seg-btn active" data-mode="simulated">Simulated</button>
+          <button type="button" class="seg-btn" data-mode="tle">Real TLE</button>
+        </div>
+
+        <!-- Mode 1: Simulated -->
+        <div id="sim-controls" class="sub-controls">
+          <label class="field">
+            <span>Constellation Size (V)</span>
+            <select id="num-satellites">
+              <option value="10">10 satellites</option>
+              <option value="25">25 satellites</option>
+              <option value="50" selected>50 satellites</option>
+              <option value="100">100 satellites</option>
+              <option value="250">250 satellites</option>
+              <option value="500">500 satellites</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Orbital Shell Layout</span>
+            <select id="layout">
+              <option value="walker_delta" selected>Walker-Delta (360° RAAN)</option>
+              <option value="walker_star">Walker-Star (180° Polar)</option>
+              <option value="random">Random LEO</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Altitude: <strong id="altitude-val">550 km</strong></span>
+            <input type="range" id="altitude" min="300" max="2000" step="50" value="550" />
+          </label>
+          <label class="field">
+            <span>Inclination: <strong id="inclination-val">53°</strong></span>
+            <input type="range" id="inclination" min="0" max="98" step="1" value="53" />
+          </label>
+          <label class="field">
+            <span>Random Seed</span>
+            <input type="number" id="seed" value="42" min="0" max="99999" />
+          </label>
+        </div>
+
+        <!-- Mode 2: Real TLE -->
+        <div id="tle-controls" class="sub-controls hidden">
+          <label class="field">
+            <span>CelesTrak Group</span>
+            <select id="tle-group">
+              <option value="iridium-NEXT" selected>Iridium NEXT (LEO, ~780 km)</option>
+              <option value="gps-ops">GPS Operational (MEO, ~20,200 km)</option>
+              <option value="stations">Space Stations (LEO)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Satellite Cap: <strong id="tle-max-val">80</strong></span>
+            <input type="range" id="tle-max" min="10" max="150" step="5" value="80" />
+          </label>
+          <label class="checkbox-field">
+            <input type="checkbox" id="tle-live" />
+            <span>Attempt live CelesTrak fetch (fallback: bundled snapshot)</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="control-group">
+        <h2>Link &amp; Weight Model</h2>
+        <label class="field">
+          <span>Communication Range: <strong id="range-val">5,000 km</strong></span>
+          <input type="range" id="max-range" min="1000" max="25000" step="250" value="5000" />
+        </label>
+        <label class="field">
+          <span>Edge Weight Function</span>
+          <select id="weight-model">
+            <option value="distance" selected>Euclidean Distance (km)</option>
+            <option value="delay">Vacuum Delay d/c (ms)</option>
+            <option value="cost">Composite Cost (dist + −ln ρ)</option>
+          </select>
+        </label>
+        <label class="field" id="alpha-field" style="display:none;">
+          <span>Distance Share α: <strong id="alpha-val">0.50</strong></span>
+          <input type="range" id="cost-alpha" min="0" max="1" step="0.05" value="0.5" />
+        </label>
+        <label class="field">
+          <span>Max Terminals / Sat (0 = ∞): <strong id="kmax-val">Unlimited</strong></span>
+          <input type="range" id="kmax" min="0" max="12" step="1" value="0" />
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" id="require-los" checked />
+          <span>Enforce Earth Line-of-Sight (+80 km atm.)</span>
+        </label>
+      </section>
+
+      <button type="button" id="apply-btn" class="btn-primary">Recompute Network</button>
+
+      <div class="sidebar-footer">
+        <div class="mono-note">Algorithms: Prim · Kruskal · Dijkstra · Floyd-Warshall · Tarjan</div>
+        <div class="mono-note">Zero external graph solvers (NetworkX excluded)</div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-panel">
+      <!-- Top Header & Tabs -->
+      <header class="topbar">
+        <div class="status-line">
+          <div class="scenario-title" id="scenario-title">Loading orbital network…</div>
+          <div class="scenario-meta" id="scenario-meta">Initializing from-scratch graph engine</div>
+        </div>
+        <div class="status-pill" id="loading-pill">READY</div>
+      </header>
+
+      <nav class="tabs" id="nav-tabs">
+        <button type="button" class="tab active" data-tab="dashboard">Dashboard</button>
+        <button type="button" class="tab" data-tab="explorer">Network Explorer</button>
+        <button type="button" class="tab" data-tab="mst">MST Comparison</button>
+        <button type="button" class="tab" data-tab="routing">Shortest Path</button>
+        <button type="button" class="tab" data-tab="dynamic">Dynamic &amp; Failures</button>
+        <button type="button" class="tab" data-tab="benchmarks">Benchmarks</button>
+        <button type="button" class="tab" data-tab="docs">Theory &amp; Docs</button>
+      </nav>
+
+      <div id="tle-banner" class="notice hidden"></div>
+      <div id="error-banner" class="notice notice-error hidden"></div>
+
+      <!-- TAB 1: DASHBOARD -->
+      <section class="tab-panel active" id="tab-dashboard">
+        <div class="kpi-grid" id="kpi-grid"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Orbital Topology &amp; Minimum Spanning Backbone</h3>
+              <p class="panel-sub" id="topo-caption">3D Earth-centered geometry with feasible ISLs and optimal MST overlay</p>
+            </div>
+            <div class="toolbar">
+              <div class="segmented small" id="view-toggle">
+                <button type="button" class="seg-btn active" data-view="3d">3D Globe</button>
+                <button type="button" class="seg-btn" data-view="2d">2D Ground Track</button>
+              </div>
+              <label class="inline-check"><input type="checkbox" id="show-all-links" checked /> All Links</label>
+              <label class="inline-check"><input type="checkbox" id="show-mst" checked /> MST Backbone</label>
+              <label class="inline-check"><input type="checkbox" id="show-critical" /> Cut Vertices</label>
+            </div>
+          </div>
+          <div id="main-topology-plot" class="plot-box tall"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Vertex Degree Distribution</h3>
+              <p class="panel-sub">Active communication terminals per satellite</p>
+            </div>
+            <div id="degree-plot" class="plot-box medium"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Link Feasibility Breakdown</h3>
+              <p class="panel-sub">Active edges vs. geometric &amp; policy exclusions</p>
+            </div>
+            <div id="exclusion-plot" class="plot-box medium"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: NETWORK EXPLORER -->
+      <section class="tab-panel" id="tab-explorer">
+        <div class="grid-2-uneven">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Satellite Inspector</h3>
+              <select id="explorer-sat-select" class="compact-select"></select>
+            </div>
+            <div id="sat-detail-cards" class="mini-kpi-grid"></div>
+            <h4 class="subhead">Incident Communication Links</h4>
+            <div class="table-wrap short">
+              <table class="data-table" id="incident-links-table">
+                <thead>
+                  <tr>
+                    <th>Neighbor</th>
+                    <th>Distance (km)</th>
+                    <th>Delay (ms)</th>
+                    <th>Reliability</th>
+                    <th>Weight</th>
+                    <th>In MST</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Structural Vulnerability (Tarjan DFS)</h3>
+              <p class="panel-sub">Single points of failure identified in O(V + E)</p>
+            </div>
+            <div id="critical-summary" class="mini-kpi-grid"></div>
+            <div class="critical-lists">
+              <div>
+                <h4 class="subhead">Articulation Points (Cut Satellites)</h4>
+                <div id="art-list" class="chip-list"></div>
+              </div>
+              <div>
+                <h4 class="subhead">Bridge Links (Cut Edges)</h4>
+                <div id="bridge-list" class="chip-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Constellation Telemetry Table</h3>
+            <input type="text" id="sat-search" class="search-input" placeholder="Filter by ID, name, or plane…" />
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="telemetry-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Name</th>
+                  <th>Status</th>
+                  <th>Degree</th>
+                  <th>Alt (km)</th>
+                  <th>Lat (°)</th>
+                  <th>Lon (°)</th>
+                  <th>Speed (km/s)</th>
+                  <th>Health</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MST COMPARISON -->
+      <section class="tab-panel" id="tab-mst">
+        <div class="kpi-grid" id="mst-kpis"></div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Prim vs. Kruskal Runtime &amp; Operations</h3>
+              <p class="panel-sub">Executed on identical GraphSnapshot instance</p>
+            </div>
+            <div id="mst-ops-plot" class="plot-box medium"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <h3>MST Backbone vs. Full-Graph Route Stretch</h3>
+              <p class="panel-sub">Path cost overhead when routing exclusively over the MST</p>
+            </div>
+            <div id="stretch-summary" class="stretch-box"></div>
+            <div id="mst-diff-box" class="diff-box"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Minimum Spanning Backbone Topology (2D)</h3>
+            <p class="panel-sub">Solid white: shared MST edges · Dashed: tie-breaking differences (if any)</p>
+          </div>
+          <div id="mst-topology-plot" class="plot-box medium"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SHORTEST PATH EXPLORER -->
+      <section class="tab-panel" id="tab-routing">
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Multi-Hop Route Query</h3>
+            <p class="panel-sub">Compare IndexedMinHeap Dijkstra against All-Pairs Floyd-Warshall</p>
+          </div>
+          <div class="route-controls">
+            <label class="field">
+              <span>Source Satellite</span>
+              <select id="route-src"></select>
+            </label>
+            <label class="field">
+              <span>Destination Satellite</span>
+              <select id="route-dst"></select>
+            </label>
+            <label class="field">
+              <span>Shortest-Path Algorithm</span>
+              <select id="route-algo">
+                <option value="dijkstra" selected>Dijkstra (IndexedMinHeap, O((V+E) log V))</option>
+                <option value="floyd_warshall">Floyd-Warshall (Pure Python, Θ(V³))</option>
+                <option value="floyd_warshall_numpy">Floyd-Warshall (NumPy Vectorised, Θ(V³))</option>
+              </select>
+            </label>
+            <div class="route-actions">
+              <button type="button" id="compute-route-btn" class="btn-primary">Compute Route</button>
+              <button type="button" id="swap-route-btn" class="btn-secondary">Swap</button>
+            </div>
+          </div>
+          <div id="route-note" class="notice hidden"></div>
+          <div id="route-kpis" class="kpi-grid"></div>
+        </div>
+
+        <div class="grid-2-uneven">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Highlighted Optimal Route (3D Globe)</h3>
+              <p class="panel-sub" id="route-chain-label">Select endpoints and compute route</p>
+            </div>
+            <div id="route-plot" class="plot-box tall"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Per-Hop Metric Breakdown</h3>
+              <p class="panel-sub">Distance, vacuum delay (d/c), and simulated reliability</p>
+            </div>
+            <div id="route-hops-plot" class="plot-box short-plot"></div>
+            <div class="table-wrap short">
+              <table class="data-table" id="route-hops-table">
+                <thead>
+                  <tr>
+                    <th>Hop</th>
+                    <th>Segment</th>
+                    <th>Dist (km)</th>
+                    <th>Delay (ms)</th>
+                    <th>Rel.</th>
+                    <th>Weight</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: DYNAMIC SIMULATION & FAILURES -->
+      <section class="tab-panel" id="tab-dynamic">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Orbital Propagation Clock</h3>
+              <span class="mono-badge" id="sim-clock-badge">T + 0.0 min</span>
+            </div>
+            <p class="panel-sub">Advance satellites along their orbits and observe topology &amp; MST adaptation.</p>
+            <div class="btn-row">
+              <button type="button" class="btn-secondary step-btn" data-dt="300">+5 min</button>
+              <button type="button" class="btn-secondary step-btn" data-dt="900">+15 min</button>
+              <button type="button" class="btn-secondary step-btn" data-dt="2700">+45 min</button>
+              <button type="button" class="btn-secondary" id="reset-clock-btn">Reset t = 0</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Satellite &amp; Link Fault Injection</h3>
+              <button type="button" class="btn-secondary small-btn" id="restore-all-btn">Restore All</button>
+            </div>
+            <div class="fault-row">
+              <select id="fail-sat-select"></select>
+              <button type="button" class="btn-secondary" id="toggle-sat-btn">Disable / Restore Sat</button>
+            </div>
+            <div class="fault-row">
+              <select id="fail-link-select"></select>
+              <button type="button" class="btn-secondary" id="disable-link-btn">Cut Link</button>
+            </div>
+            <div id="active-faults-summary" class="mono-note">No active faults</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Dynamic Event Timeline</h3>
+            <p class="panel-sub">Evolution of links, reachability, and MSF cost across scenario actions</p>
+          </div>
+          <div id="history-plot" class="plot-box medium"></div>
+          <div class="table-wrap short">
+            <table class="data-table" id="history-table">
+              <thead>
+                <tr>
+                  <th>Step</th>
+                  <th>Time (min)</th>
+                  <th>Action</th>
+                  <th>Active Sats</th>
+                  <th>Links</th>
+                  <th>Components</th>
+                  <th>Reachable %</th>
+                  <th>MSF Cost</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Progressive Failure Resilience Curves</h3>
+              <p class="panel-sub">Compare random faults vs. adaptive highest-degree &amp; Tarjan cut-vertex attacks</p>
+            </div>
+            <button type="button" class="btn-primary" id="run-resilience-btn">Run Resilience Analysis</button>
+          </div>
+          <div id="resilience-note" class="notice hidden"></div>
+          <div class="grid-2">
+            <div id="resilience-reach-plot" class="plot-box medium"></div>
+            <div id="resilience-comp-plot" class="plot-box medium"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: BENCHMARKS -->
+      <section class="tab-panel" id="tab-benchmarks">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Empirical Runtime &amp; Complexity Verification</h3>
+              <p class="panel-sub" id="bench-env-caption">Measured across V ∈ {10, 25, 50, 100, 250, 500} on identical geometric graphs</p>
+            </div>
+            <div class="segmented small" id="bench-family-toggle">
+              <button type="button" class="seg-btn active" data-family="sparse">Sparse (LEO)</button>
+              <button type="button" class="seg-btn" data-family="dense">Dense (Complete)</button>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div id="bench-mst-plot" class="plot-box medium"></div>
+            <div id="bench-sp-plot" class="plot-box medium"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Peak Heap Memory Allocation (tracemalloc)</h3>
+              <p class="panel-sub">Observed peak memory in KiB per algorithm</p>
+            </div>
+            <div id="bench-mem-plot" class="plot-box medium"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Asymptotic Complexity Fit &amp; Log-Log Slopes</h3>
+              <p class="panel-sub">Least-squares fit of median runtime against theoretical c · f(V, E)</p>
+            </div>
+            <div class="table-wrap medium-table">
+              <table class="data-table" id="bench-fit-table">
+                <thead>
+                  <tr>
+                    <th>Algorithm</th>
+                    <th>Model</th>
+                    <th>Log R²</th>
+                    <th>Slope (all V)</th>
+                    <th>Slope (V ≥ 100)</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Correctness Cross-Checks (Prim = Kruskal, Dijkstra = Floyd-Warshall)</h3>
+            <p class="panel-sub">Verified at every scale and density before timing trials</p>
+          </div>
+          <div class="table-wrap short">
+            <table class="data-table" id="bench-checks-table">
+              <thead>
+                <tr>
+                  <th>Family</th>
+                  <th>V</th>
+                  <th>E</th>
+                  <th>Components</th>
+                  <th>Prim Weight</th>
+                  <th>Kruskal Weight</th>
+                  <th>MST Match</th>
+                  <th>SP Match</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 7: THEORY & DOCUMENTATION -->
+      <section class="tab-panel" id="tab-docs">
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Academic Documentation</h3>
+            <div class="segmented small" id="doc-toggle">
+              <button type="button" class="seg-btn active" data-doc="algorithm_analysis">Algorithm Analysis</button>
+              <button type="button" class="seg-btn" data-doc="methodology">Methodology</button>
+              <button type="button" class="seg-btn" data-doc="limitations">Limitations</button>
+            </div>
+          </div>
+          <article id="doc-content" class="markdown-body">Loading documentation…</article>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

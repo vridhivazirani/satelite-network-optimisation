@@ -1,0 +1,9 @@
+# Full local development, Streamlit dashboard, benchmarking, and test stack
+-r requirements.txt
+
+pandas>=2.0
+streamlit>=1.32
+plotly>=5.18
+matplotlib>=3.7
+networkx>=3.0
+pytest>=7.4

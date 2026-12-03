@@ -17,7 +17,6 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Sequence
 
 import numpy as np
-import pandas as pd
 
 from algorithms.connectivity import articulation_points_and_bridges
 from algorithms.kruskal import kruskal_mst
@@ -76,20 +75,29 @@ def failure_order(graph: Graph, strategy: str, seed: int = 0) -> List[int]:
     return order
 
 
-def resilience_curve(graph: Graph, strategy: str = "random", steps: int = 20, max_fraction: float = 0.5, seed: int = 0) -> pd.DataFrame:
-    """Connectivity metrics after removing 0 … ``max_fraction`` of satellites."""
+def resilience_curve_rows(
+    graph: Graph, strategy: str = "random", steps: int = 20, max_fraction: float = 0.5, seed: int = 0
+) -> List[Dict[str, float]]:
+    """Connectivity metrics (plain dicts) after removing 0 … ``max_fraction`` of satellites."""
     n = graph.n
     order = failure_order(graph, strategy, seed)
-    rows = []
+    rows: List[Dict[str, float]] = []
     for k in sorted({int(round(f * n)) for f in np.linspace(0, max_fraction, steps + 1)}):
         removed = order[:k]
         g = remove_vertices(graph, removed)
         alive = np.ones(n, dtype=bool)
         alive[removed] = False
-        row = {"strategy": strategy, "removed": k, "removed_fraction": k / n if n else 0.0}
+        row: Dict[str, float] = {"strategy": strategy, "removed": k, "removed_fraction": k / n if n else 0.0}
         row.update(_alive_stats(g, alive))
         rows.append(row)
-    return pd.DataFrame(rows)
+    return rows
+
+
+def resilience_curve(graph: Graph, strategy: str = "random", steps: int = 20, max_fraction: float = 0.5, seed: int = 0):
+    """Connectivity metrics after removing 0 … ``max_fraction`` of satellites."""
+    import pandas as pd
+
+    return pd.DataFrame(resilience_curve_rows(graph, strategy, steps, max_fraction, seed))
 
 
 def critical_elements(graph: Graph):

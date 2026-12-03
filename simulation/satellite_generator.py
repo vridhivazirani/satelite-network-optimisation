@@ -24,7 +24,6 @@ from dataclasses import asdict, dataclass, field
 from typing import List, Optional
 
 import numpy as np
-import pandas as pd
 
 from core.constants import EARTH_MU_KM3_S2, EARTH_RADIUS_KM, EARTH_ROTATION_RAD_S
 from simulation.geometry import ecef_to_latlon, eci_to_ecef
@@ -80,13 +79,14 @@ class ConstellationModel:
     def epoch_description(self, t_s: float) -> str:
         return f"T+{t_s / 60:.1f} min (simulation clock)"
 
-    def state_table(self, t_s: float) -> pd.DataFrame:
-        """Per-satellite table: identity, orbital elements, lat/lon, speed."""
+    def state_rows(self, t_s: float) -> List[dict]:
+        """Per-satellite records: identity, orbital elements, lat/lon, speed."""
         r = self.positions_eci(t_s)
         v = self.velocities_eci(t_s)
-        lat, lon, alt = ecef_to_latlon(eci_to_ecef(r, self.sidereal_angle(t_s)))
+        ecef = eci_to_ecef(r, self.sidereal_angle(t_s))
+        lat, lon, alt = ecef_to_latlon(ecef)
         speed = np.linalg.norm(v, axis=1)
-        rows = []
+        rows: List[dict] = []
         for k, s in enumerate(self.satellites):
             rows.append(
                 {
@@ -105,8 +105,23 @@ class ConstellationModel:
                     "x_km": float(r[k, 0]),
                     "y_km": float(r[k, 1]),
                     "z_km": float(r[k, 2]),
+                    "ecef_x_km": float(ecef[k, 0]),
+                    "ecef_y_km": float(ecef[k, 1]),
+                    "ecef_z_km": float(ecef[k, 2]),
                 }
             )
+        return rows
+
+    def state_table(self, t_s: float):
+        """Per-satellite DataFrame: identity, orbital elements, lat/lon, speed."""
+        import pandas as pd
+
+        cols = [
+            "index", "sat_id", "name", "norad_id", "source", "plane",
+            "altitude_km", "inclination_deg", "latitude_deg", "longitude_deg",
+            "velocity_km_s", "health", "x_km", "y_km", "z_km",
+        ]
+        rows = [{c: r[c] for c in cols} for r in self.state_rows(t_s)]
         return pd.DataFrame(rows)
 
 
@@ -237,12 +252,16 @@ CSV_COLUMNS = ["sat_id", "name", "altitude_km", "inclination_deg", "raan_deg", "
 
 
 def constellation_to_csv(model: SimulatedConstellation, path: str) -> None:
+    import pandas as pd
+
     df = pd.DataFrame([{c: getattr(s, c) for c in CSV_COLUMNS} for s in model.satellites])
     df.to_csv(path, index=False)
 
 
 def load_constellation_csv(path_or_buffer) -> SimulatedConstellation:
     """Load satellites (circular-orbit elements) from CSV. Invalid rows raise."""
+    import pandas as pd
+
     df = pd.read_csv(path_or_buffer)
     missing = [c for c in CSV_COLUMNS[:6] if c not in df.columns]
     if missing:

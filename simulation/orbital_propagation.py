@@ -157,9 +157,12 @@ def fetch_tle_group(group: str, timeout_s: float = 10.0, use_network: bool = Tru
                 text = resp.read().decode("utf-8", errors="replace")
             recs, _ = parse_tle_text(text)
             if recs:
-                os.makedirs(cache_dir, exist_ok=True)
-                with open(cache_path, "w") as fh:
-                    fh.write(text)
+                try:
+                    os.makedirs(cache_dir, exist_ok=True)
+                    with open(cache_path, "w") as fh:
+                        fh.write(text)
+                except OSError:
+                    pass  # read-only serverless filesystem (e.g. Vercel)
                 stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
                 return text, f"CelesTrak live download ({group}, {stamp})"
         except Exception:

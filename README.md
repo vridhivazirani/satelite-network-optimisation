@@ -58,10 +58,15 @@ Edges are created between active satellites within communication range $R_{\max}
 
 ```text
 satellite-network-optimization/
-├── app.py                              # Streamlit interactive aerospace research dashboard
-├── requirements.txt                    # Python dependencies
+├── app.py                              # Vercel WSGI Flask API & monochrome web dashboard entrypoint
+├── streamlit_app.py                    # Local Streamlit interactive research dashboard
+├── vercel.json                         # Vercel Python serverless configuration
+├── requirements.txt                    # Lightweight Vercel dependencies (Flask, NumPy, SGP4)
+├── requirements-streamlit.txt          # Full local stack (Streamlit, Plotly, Matplotlib, Pandas, pytest)
+├── templates/index.html                # Monochrome web dashboard shell
+├── public/                             # Static frontend assets (styles.css, app.js) served via Vercel CDN
 ├── README.md                           # Project documentation & experimental summary
-├── .streamlit/config.toml              # Dark space-inspired theme configuration
+├── .streamlit/config.toml              # Monochrome black-and-white Streamlit theme configuration
 │
 ├── core/
 │   ├── constants.py                    # Physical constants (R_Earth, GM, speed of light)
@@ -132,16 +137,21 @@ satellite-network-optimization/
 ### Prerequisites
 * Python 3.10+ (tested on Python 3.12.4)
 
-### 1. Install Dependencies
+### 1. Deploy on Vercel or Run the Web Dashboard Locally (Flask + Plotly.js)
+
+`app.py` exports a standard WSGI Flask `app` backed by the lightweight `requirements.txt` (`flask`, `numpy`, `sgp4`), so the repository deploys directly to **Vercel** with zero extra configuration. To run the same web dashboard locally:
 
 ```bash
 pip install -r requirements.txt
+python3 app.py
+# Open http://localhost:8000
 ```
 
-### 2. Launch the Interactive Streamlit Application
+### 2. Launch the Local Streamlit Application (Optional Full Local Stack)
 
 ```bash
-streamlit run app.py
+pip install -r requirements-streamlit.txt
+streamlit run streamlit_app.py
 ```
 
 The interface provides seven dedicated sections:
